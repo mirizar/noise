@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noise</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 700px; margin: 2rem auto;
+         padding: 0 1rem 4rem; line-height: 1.55; }
+  h1 { margin-top: 0; }
+  .box { border: 1px solid #888; border-radius: 6px; padding: .9rem 1rem;
+         margin: 1rem 0; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  button { font: inherit; padding: .5rem 1rem; border: 1px solid #444;
+           border-radius: 4px; background: #fff; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #start { background: #2a6fdb; color: #fff; border-color: #2a6fdb; }
+  #stop  { color: #c33; border-color: #c33; }
+  #status { font-variant-numeric: tabular-nums; }
+  #step { padding: .7rem 1rem; border-radius: 4px; min-height: 2.4em;
+          background: #f0f4fb; border-left: 4px solid #2a6fdb; font-size: .95em; }
+  #step.wait { background: #fff8e6; border-left-color: #e5a700; }
+  #step.err  { background: #fbeaea; border-left-color: #c33; }
+  #log { font-family: monospace; font-size: .78em; max-height: 8rem; overflow-y: auto;
+         background: #f4f4f4; padding: .5rem; border-radius: 4px; white-space: pre-wrap; }
+  .muted { opacity: .65; font-size: .9em; }
+  .big { font-size: 1.3em; font-variant-numeric: tabular-nums; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Noise</h1>
+<p class="muted">
+  Auto-runs on load. The first click anywhere on the page starts it —
+  browsers require one user gesture to open the Google tab. After that it runs
+  unattended. Leave this tab alone.
+</p>
+
+<div class="box">
+  <span><span id="dot">⚪</span> <span id="status" aria-live="polite">Arming…</span></span>
+  <button id="start">Start now</button>
+  <button id="stop" disabled>Stop</button>
+</div>
+
+<div id="step" aria-live="polite">Loading…</div>
+
+<h2>Log</h2>
+<div id="log"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var WORDS = ("ability abroad accident accountant acid acoustic action activity actor " +
+    "actress addiction address adjustment administration adult advantage " +
+    "advertisement advice affair afternoon agency agenda agent agreement air " +
+    "airline airplane airport alarm album alcohol almond alphabet aluminum " +
+    "ambulance amendment amount amusement analysis analyst anatomy angle " +
+    "animal anime ankle annual answer ant antelope anthology antler anxiety " +
+    "apartment ape apology apparatus appeal appearance appendix apple " +
+    "appliance application appointment apron aquarium arch architect archive " +
+    "area argument arithmetic armchair armor army arrival arrow art article " +
+    "artist ash aspect assignment assistance assistant association " +
+    "assumption astrology astronomy athlete atlas atmosphere atom atrium " +
+    "attachment attack attempt attendant attention attic attitude attorney " +
+    "attraction audience auditorium author autumn avalanche avenue average " +
+    "awareness baby backpack bacon badge bag bakery balance balcony ball " +
+    "balloon ballot bamboo banana band bank banker banner banquet bar " +
+    "barbecue barber barn barrel base baseball basement basin basket " +
+    "basketball bass bat batch bath bathrobe bathroom bathtub battery battle " +
+    "bay beach bead beak beam bean bear beard beast beat beauty beaver bed " +
+    "bedroom bee beef beer beetle beginner behavior belief bell belly belt " +
+    "bench bend benefit beverage bicycle bid bike bill billboard bin biology " +
+    "bird birth birthday biscuit bishop bit bite blade blanket blazer " +
+    "blender blister blizzard block blood bloom blossom blouse blueprint " +
+    "board boat body bolt bomb bond bone bonus book bookcase booklet boot " +
+    "border bottle bottom boulevard boundary bow bowl box boy bracket brain " +
+    "brake branch brand brass bread breakfast breakpoint breast breath " +
+    "breeze brick bridge briefcase broccoli brochure broker bronze broom " +
+    "brother brush bubble bucket buckle bud budget buffalo buffet building " +
+    "bulb bull bullet bumper bun bunch bundle bunker bunny burglar bus bush " +
+    "business butcher butter button buyer cabin cabinet cable cage cake " +
+    "calculator calendar camera camp campaign canal candle candy cane canoe " +
+    "canvas cap cape capital captain car caravan carbon card cardboard cargo " +
+    "carnival carpenter carpet carriage carrot cart cartoon case cash casino " +
+    "castle cat catalog cathedral cattle cauliflower cave ceiling cell " +
+    "cellar cello cement cemetery census center century cereal ceremony " +
+    "chain chair chandelier change channel chapter character charcoal " +
+    "charger charity charm chart chase chat check cheese chef chemical " +
+    "cherry chess chest chicken chief child chimney chin chocolate choice " +
+    "choir chord chorus church cider cigar cinema circle circus citizen city " +
+    "clam class classroom clay cleaner cliff climate clinic clip clock " +
+    "closet cloth cloud clown club clue coach coal coast coat cocktail cocoa " +
+    "coconut coffee coin collar collection college colony column comb comic " +
+    "command comment compass computer concert concrete conductor cone " +
+    "conference conflict congress console contact contest contract control " +
+    "cook cookie copper coral cord cork corn corner corridor costume cottage " +
+    "cotton couch country couple courage course court cousin cover cow " +
+    "cowboy crab cracker cradle craft crane crate crater crayon cream " +
+    "creator creature credit creek crew cricket crime critic crocodile " +
+    "croissant crop crow crowd crown cruise crystal cube cucumber cup " +
+    "cupboard cupcake curator curtain curve cushion customer cycle cylinder " +
+    "dad daisy dance dancer danger dart dash database date daughter dawn day " +
+    "deadline dealer death debate debtor decade deck deer defense degree " +
+    "deliver demand dentist denim depth deputy desert design desk dessert " +
+    "destiny detective device devil diamond diary dice diesel diet digit " +
+    "diner dinner dinosaur diploma director dirt disco dish disk display " +
+    "distance district ditch diver doctor document dog doll dolphin domain " +
+    "dome donkey door doorway dot doubt dove dragon drain drama drawer dream " +
+    "dress dresser drift drill drink driver driveway drum duck dune dust " +
+    "duty dwelling eagle ear earth earthquake easel east eclipse economy " +
+    "edge editor education effect egg elbow elder election electricity " +
+    "element elephant elevator elf email embassy emotion emperor empire " +
+    "employee employer energy engine engineer english envelope environment " +
+    "epic equal era error escape essay estate estimate ethics evening event " +
+    "evidence exam example exchange excuse execution exercise exhibit exit " +
+    "expert explorer express extension eyebrow eye fabric face facility " +
+    "factory faculty failure fairy fall fame family fan farm fashion fat " +
+    "father faucet fault favor fear feast feather feature fee feeling fence " +
+    "fern ferry festival fiber fiction field fig fight figure file film " +
+    "filter final finance finger finish fire fireman fireplace firm fish " +
+    "fisherman fist fitness flag flame flash flashlight flat flavor fleet " +
+    "flesh flight float flock flood floor flour flower flute fly foam focus " +
+    "fog foil fold folder folk food foot football forest fork form fortune " +
+    "forum fossil fountain fox frame freedom freeze freezer freight french " +
+    "friction fridge friend frog front frost fruit fuel fun function fund " +
+    "funeral fur furnace furniture future gadget galaxy gallery gallon game " +
+    "garage garbage garden garlic gas gate gauge gear gem general genius " +
+    "genre gentle gentleman geography ghost giant gift giraffe girl glass " +
+    "glaze globe glove glue goat gold golf goose gorilla government gown " +
+    "grade grain gram grandparent grape graph grass gravity grease great " +
+    "green greeting grid grill grip grocery ground group grove growth guard " +
+    "guest guide guitar gulf gum gun gym habit hail hair hall hammer hand " +
+    "handle hanger harbor harmony harvest hat hatch hawk hay head health " +
+    "heart heat heaven hedge height helicopter helmet herd hero hike hill " +
+    "hint hip history hobby hockey holiday home honey hood hook hope horizon " +
+    "horn horse hose hospital host hostel hotel hour house hub human " +
+    "humidity humor hunter hurricane husband hut ice icon idea identity " +
+    "image impact import impulse inbox income index industry infant injury " +
+    "ink insect inside insight inspector instance instrument insurance " +
+    "interest internet interview inventor iron island jacket jail jam jar " +
+    "jaw jazz jeans jelly jet jewel joke journal journey joy judge juice " +
+    "jungle junior jury justice kangaroo kettle key keyboard kick kid kidney " +
+    "king kiss kit kitchen kite kitten kiwi knee knife knight knot knowledge " +
+    "label labor ladder lake lamb lamp land language lantern lap laser " +
+    "laughter laundry law lawn lawyer layer leader leaf league leather " +
+    "lecture leg lemon length lens lesson letter lettuce level library " +
+    "license life lift light lighthouse lily lime limit line link lion lip " +
+    "liquid list literature lizard loaf loan lobby lock locker loft log " +
+    "logic look loop lord lotion lounge love luck luggage lumber lunch lung " +
+    "lyric machine magazine magic magnet mail main major make mall mammal " +
+    "man manager mango mansion manual maple marble march margin marine " +
+    "market mask master mat match material math matter maze meal meaning " +
+    "measure meat mechanic medal media medicine meeting melody melon member " +
+    "memory menu mercy merge merit mesh message metal meter method metric " +
+    "metro microwave midnight milk mill mine mineral mint minute mirror mist " +
+    "mix model modern mold mole moment money monkey monster month moon " +
+    "morning motel mother motion motor mountain mouse mouth movie muffin mug " +
+    "museum mushroom music myth nail name napkin nation nature necklace " +
+    "needle neighbor nephew nerve nest net network news newspaper night " +
+    "ninja noise noodle noon north nose note notebook notice notion novel " +
+    "number nurse nut oak oasis oat object oblige ocean offer office offset " +
+    "oil olive onion opera opinion option orange orchestra order organ " +
+    "origin ounce outcome outdoor oval oven owl owner oxygen pace pack " +
+    "package pact paddle page pain paint pair palace pale palm pan panel " +
+    "panic pantry paper parade parent park party passage passenger passion " +
+    "pasta pastry patch path patience patio patrol pattern pause pavement " +
+    "paw payment pea peace peach peak peanut pear pearl peasant pedal pen " +
+    "pencil penny people pepper percent perfume period permit person pet " +
+    "phase phone photo phrase piano picnic picture pie piece pier pile " +
+    "pillar pillow pilot pin pink pipe pistol pitch pizza place plain plane " +
+    "planet plant plaster plastic plate plateau platform play player plaza " +
+    "plea pledge plenty plot plug plumber pocket poem poet point pole police " +
+    "polish pond pool popcorn porch portal position post poster pot potato " +
+    "pottery pouch powder power praise prayer present president press price " +
+    "pride priest prince print prison prize probe process produce profit " +
+    "program project promise proof property prose protect public pudding " +
+    "puddle pulse pump pumpkin punch pupil puppy purple purpose purse puzzle " +
+    "pyramid quake quart quarter queen quilt rabbit race rack radar radio " +
+    "raft rail railway rain rainbow rally ramp ranch range rank raspberry " +
+    "rat rate ratio ray razor reaction reader reality realm reason receipt " +
+    "recipe record recover red reef region regret relay relief remedy remote " +
+    "render rental repair reply report rescue research reserve resident " +
+    "resort respect result retail retire retreat return reunion reveal " +
+    "review reward rhythm ribbon rice ride ridge ring rinse riot rise risk " +
+    "ritual rival river road roast robe robot rock rocket rod role roll roof " +
+    "room root rope rose rotation route row royal rubber rug rule run rumor " +
+    "runner rush rust saddle safe sail sailor salad salmon salon salt sample " +
+    "sand sandal sandwich satellite sauce sausage save saw scale scan scarf " +
+    "scene scent school science scissors scooter score scout screen screw " +
+    "script scroll sculpture sea seal season seat second secret section " +
+    "sector seed self sell seminar senator sense sentence sequel series " +
+    "sermon servant session setup seven shade shadow shaft shake shell " +
+    "shelter shepherd sheriff shield shift shine ship shirt shock shoe shop " +
+    "shore shortcut shoulder shovel show shrimp side sight sign signal silk " +
+    "sill silver singer siren sister site situation size skate sketch ski " +
+    "skill skin skirt skull sky slate sled sleep sleeve slice slide slipper " +
+    "slope slot smile smoke snake snow soap soccer sock sofa soil soldier " +
+    "solid solo song sorrow sort soul sound soup source south space spark " +
+    "speaker species speed spider spine spiral spirit splash spoon sport " +
+    "spot spray spring sprout spy square squash stable stack stadium staff " +
+    "stage stair stamp stand star start state station statue steak steam " +
+    "steel stem step stereo stick stitch stock stone stool stop storage " +
+    "store storm story stove strand straw stream street stretch strike " +
+    "string strip stroke structure struggle student studio study stuff style " +
+    "subject subway success sugar suit summer summit sun sunset super supper " +
+    "supply support surface surge sweater sweep sweet swift swim swing " +
+    "switch system table tablet tactic tail tailor talent talk tank tape " +
+    "target task taste taxi tea teacher team tear tech teeth temple tempo " +
+    "tenant tender tennis tent term terrace test text texture theater theme " +
+    "theory therapy thief thing thought thread thumb thunder ticket tide " +
+    "tiger tile till time tin tip tire title toast today toe tomato tone " +
+    "tongue tool tooth top topic total touch tour tourist tower town toy " +
+    "trace track trade traffic trail train trap travel tray treasure treat " +
+    "tree trend trial tribe trick trigger trim trip truck trunk trust truth " +
+    "tube tunnel tutor twin twist type umbrella uncle uniform union unit " +
+    "universe update urban usage user utility vacation valley value van " +
+    "variety vase vault vector vendor venue verse vessel veteran victim " +
+    "video view villa village vinegar violin virtue vision visit visitor " +
+    "voice volume voyage wagon waist waiter walk wall wallet walnut war " +
+    "warmth warrior waste watch water wave wax wealth weapon weather web " +
+    "wedding weed week weekend weight welcome weld well west whale wheat " +
+    "wheel whip whisper whistle white widget width wife wild will win wind " +
+    "window wine wing wink winner winter wire wisdom wish wolf woman wonder " +
+    "wood wool word work world worm worry worth wound wrap wrench wrist " +
+    "writer yacht yard year yellow yesterday yield yogurt zero zipper zone " +
+    "zoo de la que el en y a los se del las un por con no una su para es al " +
+    "lo como más o pero sus le ha me si sin sobre este ya entre cuando todo " +
+    "esta ser son dos también fue había muy años hasta desde está mi porque " +
+    "qué sólo han yo vez puede todos así nos ni parte tiene él uno donde " +
+    "bien tiempo mismo ese ahora cada e vida otro después te otros aunque " +
+    "esa eso hace otra gobierno tan durante siempre día tanto ella tres sí " +
+    "dijo sido gran país según menos mundo año antes estado contra sino " +
+    "forma caso nada hacer estaba poco estos presidente mayor ante unos les " +
+    "algo hacia casa ellos ayer hecho primera mucho mientras además quien " +
+    "momento millones esto hombre están pues hoy lugar nacional trabajo " +
+    "otras mejor nuevo decir algunos entonces todas días debe política cómo " +
+    "casi toda tal luego pasado primer medio va estas tenía nunca poder aquí " +
+    "ver veces embargo partido personas grupo cuenta pueden tienen misma " +
+    "nueva cual fueron mujer frente desarrollo proceso nombre tenido tener " +
+    "ir dar saber querer llegar pasar deber poner parecer quedar creer " +
+    "hablar llevar dejar seguir encontrar llamar venir pensar salir volver " +
+    "tomar conocer vivir sentir tratar mirar contar empezar esperar buscar " +
+    "existir entrar trabajar escribir perder producir ocurrir entender pedir " +
+    "recibir recordar terminar permitir aparecer conseguir comenzar servir " +
+    "sacar necesitar mantener resultar leer caer cambiar presentar crear " +
+    "abrir considerar oír acabar convertir ganar formar traer partir morir " +
+    "aceptar realizar suponer comprender lograr explicar preguntar tocar " +
+    "reconocer estudiar alcanzar nacer dirigir correr utilizar pagar ayudar " +
+    "gustar jugar escuchar cumplir ofrecer descubrir levantar intentar usar " +
+    "decidir repetir olvidar aprender comprar vender enviar comer beber " +
+    "dormir caminar mano padre madre hijo hija familia amigo amiga gente " +
+    "persona niño niña señor señora cosa hora noche mañana tarde semana mes " +
+    "agua comida dinero amor verdad problema pregunta respuesta escuela " +
+    "universidad ciudad calle puerta mesa silla cama coche carro auto " +
+    "teléfono libro música película juego equipo empresa oficina servicio " +
+    "información sistema programa proyecto producto precio mercado número " +
+    "ejemplo razón historia derecho punto manera tipo lado fin inicio nivel " +
+    "área orden cambio resultado apoyo salud cuerpo cabeza ojo cara voz " +
+    "palabra bueno buena grande pequeño pequeña primero último última peor " +
+    "mucha poca mal ahí allí todavía tampoco quizá quizás juntos cerca lejos " +
+    "dentro fuera arriba abajo delante detrás quién cuál dónde cuándo cuanto " +
+    "cuánto tú usted nosotros nosotras ustedes ellas tu nuestro nuestra " +
+    "aquel aquella alguien nadie alguno alguna ninguno ninguna cuatro cinco " +
+    "seis siete ocho nueve diez cien mil hola gracias perdón disculpa adiós " +
+    "claro vale vamos ven mira oye tengo tienes tenemos quiero quieres " +
+    "quiere queremos puedo puedes podemos hago haces hacemos voy vas vengo " +
+    "viene vienen estoy estás estamos soy eres somos hubo será sería fui " +
+    "eran tuve tendrás quise quería pude podía debo debía sé sabes sabe " +
+    "sabemos veo ves ve vemos vi visto digo dices dicen dije dicho doy das " +
+    "da het een ik je is dat op voor niet met zijn er maar om hebben deze " +
+    "naar ook als dan aan nog bij uit worden over ze geen we wat wel kan hun " +
+    "dit zo zou meer veel moet doen was nu tegen komen gaan goed twee waar " +
+    "wie wanneer waarom welke hier daar altijd nooit soms vaak weer heel " +
+    "even alleen samen zelf iets niets alles iemand niemand iedereen ander " +
+    "andere eerste laatste nieuw oude groot klein lang kort hoog laag snel " +
+    "langzaam vroeg laat mooi leuk fijn slecht moeilijk makkelijk belangrijk " +
+    "mogelijk nodig zeker echt gewoon misschien bijna genoeg beetje weinig " +
+    "minder beste beter erg graag natuurlijk precies direct terug verder " +
+    "binnen buiten boven onder naast tussen achter vooraan links rechts " +
+    "vandaag morgen gisteren avond nacht ochtend middag maand jaar tijd uur " +
+    "minuut dag maandag dinsdag woensdag donderdag vrijdag zaterdag zondag " +
+    "januari februari maart april mei juni juli augustus september oktober " +
+    "november december vrouw kind jongen meisje mensen persoon vader moeder " +
+    "broer zus zoon dochter vriend vriendin familie huis kamer keuken " +
+    "badkamer deur raam tafel stoel kast straat stad dorp wereld werk " +
+    "kantoor winkel markt trein fiets weg plaats naam nummer geld prijs eten " +
+    "drinken koffie thee brood melk kaas vlees vis appel aardappel groente " +
+    "ontbijt avondeten honger dorst hoofd gezicht haar oog ogen oor neus " +
+    "mond tand tanden nek arm vinger been voet hart lichaam gezondheid pijn " +
+    "dokter ziekenhuis medicijn politie thuis telefoon bericht foto muziek " +
+    "boek krant taal woord vraag antwoord idee probleem oplossing reden " +
+    "voorbeeld verhaal nieuws informatie adres kleur rood blauw groen geel " +
+    "zwart wit bruin grijs kleren jas broek schoen schoenen sok sokken jurk " +
+    "tas sleutel kaart betalen kopen verkopen geven krijgen nemen brengen " +
+    "halen maken gebruiken werken leren lezen schrijven spreken zeggen " +
+    "vragen antwoorden luisteren kijken zien horen voelen denken weten " +
+    "begrijpen kennen vinden zoeken wachten helpen beginnen stoppen blijven " +
+    "wonen leven zitten staan lopen rijden fietsen slapen koken openen " +
+    "sluiten zetten leggen houden laten willen kunnen mogen moeten zullen " +
+    "liggen bellen sturen spelen proberen kiezen veranderen vertellen " +
+    "vergeten onthouden winnen verliezen lachen hopen heten lijken gebeuren " +
+    "eindigen klaar vrij druk moe ziek gezond blij boos bang verdrietig " +
+    "gelukkig aardig lief sterk zwak warm koud heet fris droog nat vol leeg " +
+    "duur goedkoop open dicht schoon vies jong oud donker licht veilig " +
+    "gevaarlijk hard zacht dichtbij apart rechtdoor hallo hoi doei bedankt " +
+    "dank sorry alsjeblieft ja nee oké welkom gefeliciteerd succes proost " +
+    "meneer mevrouw papier brief pakket afspraak vakantie reis restaurant " +
+    "café rekening supermarkt boter ei eieren suiker zout peper rijst soep " +
+    "kip banaan sinaasappel tomaat ui wortel sla bier wijn sap fles glas kop " +
+    "bord vork lepel koelkast douche toilet tuin boom bloem zon maan lucht " +
+    "regen sneeuw zomer lente herfst zee rivier berg bos dier hond kat vogel " +
+    "paard koe vliegtuig luchthaven halte").split(/\s+/);
+
+  var RUN_KEY   = "gnoise-run";
+  var LASTQ_KEY = "gnoise-lastq";
+  var WIN_NAME  = "gnoise_target";
+
+  function rand(n) { return Math.floor(Math.random() * n); }
+
+  function humanGapMs() {
+    var u = Math.random() || 1e-9, v = Math.random();
+    var g = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    var ms = 55000 * Math.exp(g * 0.55);
+    if (ms < 20000) ms = 20000;
+    if (ms > 900000) ms = 900000;
+    if (Math.random() < 0.08) ms += 120000 + rand(480000);
+    if (Math.random() < 0.06) ms = 5000 + rand(10000);
+    return Math.floor(ms);
+  }
+
+  function weightedPick(arr, weights) {
+    var total = 0, i;
+    for (i = 0; i < weights.length; i++) total += weights[i];
+    var r = Math.random() * total;
+    for (i = 0; i < arr.length; i++) { r -= weights[i]; if (r <= 0) return arr[i]; }
+    return arr[arr.length - 1];
+  }
+  function pickWord() { return WORDS[rand(WORDS.length)]; }
+
+  function makeQuery(prev) {
+    if (prev && Math.random() < 0.15) return prev;
+    if (Math.random() < 0.40) {
+      var t = [
+        "best " + pickWord(),
+        "how to clean a " + pickWord(),
+        "cheap " + pickWord() + " near me",
+        "what is a " + pickWord(),
+        "is " + pickWord() + " worth it",
+        pickWord() + " vs " + pickWord(),
+        "how long does a " + pickWord() + " last",
+        "why does my " + pickWord() + " " + pickWord(),
+        "top 10 " + pickWord(),
+        pickWord() + " reviews"
+      ];
+      return t[rand(t.length)];
+    }
+    var n = weightedPick([1, 2, 3, 4, 5], [1, 4, 4, 2, 1]);
+    var parts = [];
+    for (var i = 0; i < n; i++) parts.push(pickWord());
+    return parts.join(" ");
+  }
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function $(id) { return document.getElementById(id); }
+  var dotEl = $("dot"), statusEl = $("status"),
+      startBtn = $("start"), stopBtn = $("stop"),
+      stepEl = $("step"), logEl = $("log");
+
+  var S = { running: false, timer: null, count: 0 };
+
+  function log(m) {
+    var d = document.createElement("div");
+    d.textContent = "[" + new Date().toLocaleTimeString() + "] " + m;
+    logEl.insertBefore(d, logEl.firstChild);
+    while (logEl.childNodes.length > 40) logEl.removeChild(logEl.lastChild);
+  }
+  function setStep(html, cls) { stepEl.className = cls || ""; stepEl.innerHTML = html; }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+  function updateStatus() {
+    if (!S.running) {
+      dotEl.textContent = "🟡"; statusEl.textContent = "Armed — click anywhere to start";
+      startBtn.disabled = false; stopBtn.disabled = true; return;
+    }
+    dotEl.textContent = "🟢";
+    statusEl.textContent = "Running — " + S.count + " search" + (S.count === 1 ? "" : "es");
+    startBtn.disabled = true; stopBtn.disabled = false;
+  }
+
+  function step() {
+    if (!S.running) return;
+    S.timer = null;
+
+    var prev = null;
+    try { prev = JSON.parse(lsGet(LASTQ_KEY) || "null"); } catch (e) {}
+    var q = makeQuery(prev);
+    lsSet(LASTQ_KEY, JSON.stringify(q));
+    S.count++;
+    updateStatus();
+
+    var url = "https://www.google.com/search?q=" + encodeURIComponent(q);
+
+    // Fixed name → browser reuses the same tab on every subsequent call.
+    var w = window.open(url, WIN_NAME);
+    if (!w) {
+      setStep('<div><b>Popup blocked.</b></div>' +
+              '<div>Allow pop-ups for this site, then press Start now.</div>', "err");
+      log("popup blocked — waiting for user");
+      S.running = false;
+      updateStatus();
+      return;
+    }
+
+    log("search: " + q);
+
+    var gap = humanGapMs();
+    setStep('<div>Searched: <b>' + esc(q) + '</b></div>' +
+            '<div>Next in <span class="big" id="gap">' + Math.ceil(gap / 1000) + 's</span></div>' +
+            '<div class="muted">Leave this tab alone. It reuses one Google tab.</div>', "wait");
+
+    var start = Date.now();
+    var tick = function () {
+      if (!S.running) return;
+      var elapsed = Date.now() - start;
+      var remain = Math.max(0, Math.ceil((gap - elapsed) / 1000));
+      var el = document.getElementById("gap");
+      if (el) el.textContent = remain + "s";
+      if (elapsed >= gap) { step(); return; }
+      S.timer = setTimeout(tick, 500);
+    };
+    S.timer = setTimeout(tick, 500);
+  }
+
+  function begin() {
+    if (S.running) return;
+    S.running = true; S.count = 0;
+    lsSet(RUN_KEY, "1");
+    disarmGesture();
+    updateStatus();
+    log("started");
+    step();
+  }
+
+  function stop() {
+    if (!S.running) return;
+    S.running = false;
+    if (S.timer) { clearTimeout(S.timer); S.timer = null; }
+    lsDel(RUN_KEY);
+    setStep("Stopped. Reload the page to arm again.", "");
+    log("stopped");
+    updateStatus();
+    // No automatic re-arm after an explicit stop.
+  }
+
+  /* --- gesture capture: any click/keypress/tap starts the run --- */
+  var gestureArmed = false;
+  var gestureHandlers = [];
+
+  function armGesture() {
+    if (gestureArmed) return;
+    gestureArmed = true;
+    var fire = function (e) {
+      // Don't treat the Stop button as a start gesture.
+      if (e && e.target && e.target.id === "stop") return;
+      begin();
+    };
+    gestureHandlers.push(["click", fire], ["keydown", fire], ["touchstart", fire]);
+    gestureHandlers.forEach(function (p) {
+      document.addEventListener(p[0], p[1], { passive: true });
+    });
+  }
+  function disarmGesture() {
+    gestureHandlers.forEach(function (p) {
+      document.removeEventListener(p[0], p[1]);
+    });
+    gestureHandlers = [];
+    gestureArmed = false;
+  }
+
+  /* --- Start/Stop buttons still work if the user prefers them --- */
+  startBtn.addEventListener("click", begin);
+  stopBtn.addEventListener("click", stop);
+
+  window.addEventListener("pagehide", function () {
+    S.running = false;
+    if (S.timer) { clearTimeout(S.timer); S.timer = null; }
+  });
+
+  /* --- boot: armed, but waiting for the browser's required gesture --- */
+  updateStatus();
+  setStep("Armed. Click anywhere on this page to start the loop. " +
+          "After that it runs unattended until you press Stop or close the tab.", "wait");
+  armGesture();
+})();
+</script>
+</body>
+</html>
