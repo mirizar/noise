@@ -404,7 +404,7 @@
     S.count++;
     updateStatus();
 
-    var url = "https://www.google.com/search?q=%s&udm=14" + encodeURIComponent(q);
+    var url = "https://www.google.com/search?q=%s&udm=14&q=" + encodeURIComponent(q);
 
     // Fixed name → browser reuses the same tab on every subsequent call.
     var w = window.open(url, WIN_NAME);
